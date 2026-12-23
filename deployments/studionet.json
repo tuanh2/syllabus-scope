@@ -1,0 +1,10 @@
+{
+  "network": "studionet",
+  "chainId": 61999,
+  "contract": "SyllabusScope",
+  "contractAddress": "0x2d9124452AaF61EBb20Cf0463eDFb079EFe2B289",
+  "deployerAddress": "0x6A6916cFe543A8eCA9fC62981C407d4eB997D775",
+  "deployTxHash": "0xda6675a5ce4f816888268b61474c8567d7678668396e278c0b10986e0c9ebe6c",
+  "explorerUrl": "https://explorer-studio.genlayer.com/address/0x2d9124452AaF61EBb20Cf0463eDFb079EFe2B289",
+  "consensusStatus": "ACCEPTED"
+}

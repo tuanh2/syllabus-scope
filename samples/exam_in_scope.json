@@ -1,0 +1,5 @@
+[
+  "Explain how Lamport timestamps establish a partial ordering of events in asynchronous networks.",
+  "Why does PBFT require 3f + 1 replicas to tolerate f Byzantine faults?",
+  "Describe how a reentrancy guard preserves deterministic state transitions."
+]
