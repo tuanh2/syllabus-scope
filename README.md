@@ -8,9 +8,9 @@ Commit-pinned, SHA-256 digest-bound exam-to-syllabus scope verification on GenLa
 | :--- | :--- |
 | **Network** | `GenLayer StudioNet` |
 | **Chain ID** | `61999` |
-| **Contract Address** | `0x2d9124452AaF61EBb20Cf0463eDFb079EFe2B289` |
+| **Contract Address** | `0x792ca7B7Ab841d9EF4592584317676eaE9678685` |
 | **Deployer** | `0x6A6916cFe543A8eCA9fC62981C407d4eB997D775` |
-| **Deploy Tx Hash** | `0xda6675a5ce4f816888268b61474c8567d7678668396e278c0b10986e0c9ebe6c` |
+| **Deploy Tx Hash** | `0x76276eaed7104f96963841b8b5655a89a8a96b465f9cb71a1ddd4edcc98bcf34` |
 | **Consensus Status** | `ACCEPTED` |
 
 ## 2. Problem & Overview
@@ -82,5 +82,5 @@ genvm-lint check contracts/SyllabusScope.py
 pytest tests -v
 genlayer network info
 genlayer deploy --contract "contracts/SyllabusScope.py"
-genlayer call 0x2d9124452AaF61EBb20Cf0463eDFb079EFe2B289 get_totals
+genlayer call 0x792ca7B7Ab841d9EF4592584317676eaE9678685 get_totals
 ```

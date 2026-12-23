@@ -2,9 +2,9 @@
   "network": "studionet",
   "chainId": 61999,
   "contract": "SyllabusScope",
-  "contractAddress": "0x2d9124452AaF61EBb20Cf0463eDFb079EFe2B289",
+  "contractAddress": "0x792ca7B7Ab841d9EF4592584317676eaE9678685",
   "deployerAddress": "0x6A6916cFe543A8eCA9fC62981C407d4eB997D775",
-  "deployTxHash": "0xda6675a5ce4f816888268b61474c8567d7678668396e278c0b10986e0c9ebe6c",
-  "explorerUrl": "https://explorer-studio.genlayer.com/address/0x2d9124452AaF61EBb20Cf0463eDFb079EFe2B289",
+  "deployTxHash": "0x76276eaed7104f96963841b8b5655a89a8a96b465f9cb71a1ddd4edcc98bcf34",
+  "explorerUrl": "https://explorer-studio.genlayer.com/address/0x792ca7B7Ab841d9EF4592584317676eaE9678685",
   "consensusStatus": "ACCEPTED"
 }
