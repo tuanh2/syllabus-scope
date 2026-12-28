@@ -4,13 +4,15 @@ Commit-pinned, SHA-256 digest-bound exam-to-syllabus scope verification on GenLa
 
 ## 1. Deployed Contract (StudioNet)
 
+> **Superseded Deployment:** `0x792ca7B7Ab841d9EF4592584317676eaE9678685` was superseded after steward feedback to enforce case-sensitive literal quote substring verification (preventing `"Co"` vs `"CO"` case-fold equivalence) and require verified literal quotes in `resolve_ambiguous()`.
+
 | Field | Value |
 | :--- | :--- |
 | **Network** | `GenLayer StudioNet` |
 | **Chain ID** | `61999` |
-| **Contract Address** | `0x792ca7B7Ab841d9EF4592584317676eaE9678685` |
+| **Contract Address** | `0x71F6308a85976D202b19F89760fD68941e84Df71` |
 | **Deployer** | `0x6A6916cFe543A8eCA9fC62981C407d4eB997D775` |
-| **Deploy Tx Hash** | `0x76276eaed7104f96963841b8b5655a89a8a96b465f9cb71a1ddd4edcc98bcf34` |
+| **Deploy Tx Hash** | `0xa788d188c1b70b4529c9033827336f14ecb44dedd67d9be8b1c9a36ef73928e5` |
 | **Consensus Status** | `ACCEPTED` |
 
 ## 2. Problem & Overview
@@ -82,5 +84,9 @@ genvm-lint check contracts/SyllabusScope.py
 pytest tests -v
 genlayer network info
 genlayer deploy --contract "contracts/SyllabusScope.py"
-genlayer call 0x792ca7B7Ab841d9EF4592584317676eaE9678685 get_totals
+genlayer call 0x71F6308a85976D202b19F89760fD68941e84Df71 get_totals
 ```
+
+## Changelog
+
+1. **Judge-Feedback Fix (Steward Reject):** Removed `.casefold()` from quote substring verification (`_collapse_ws` now collapses whitespace only and preserves exact casing, preventing `"Co toxicity"` from matching `"CO toxicity"`), enforced `quote_verified` across both `evaluate()` and `resolve_ambiguous()`, added regression tests (`8/8` pytest passing), and redeployed to `0x71F6308a85976D202b19F89760fD68941e84Df71`.

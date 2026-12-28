@@ -2,6 +2,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.harness import MockWebResponse, gl_mock
 
 from contracts.SyllabusScope import SyllabusScope
@@ -74,8 +76,12 @@ def test_ambiguous_human_resolution_and_gate():
     assert c.evaluate("exam-amb") == "AMBIGUOUS"
     assert c.is_exam_in_scope("exam-amb", commit) is False
 
-    # Resolve manually to U1
-    assert c.resolve_ambiguous("exam-amb", "Q1", "U1") == "IN_SCOPE"
+    # Resolve manually to U1 with verified literal quote
+    with pytest.raises(Exception, match="INPUT:"):
+        c.resolve_ambiguous("exam-amb", "Q1", "U1", "")
+    assert c.resolve_ambiguous(
+        "exam-amb", "Q1", "U1", "Topics include Lamport timestamps, vector clocks"
+    ) == "IN_SCOPE"
     rec = c.get_exam("exam-amb")
     assert rec["human_resolved"] is True
     assert c.is_exam_in_scope("exam-amb", commit) is True

@@ -64,29 +64,26 @@ class SyllabusRegistered(gl.Event):
 
 
 class ExamSubmitted(gl.Event):
-    def __init__(self, ref: str, syllabus_ref: str, revision: u16, commitment: str, /):
+    def __init__(self, ref: str, syllabus_ref: str, commitment: str, /):
         super().__init__()
         self.ref = ref
         self.syllabus_ref = syllabus_ref
-        self.revision = revision
         self.commitment = commitment
 
 
 class ExamEvaluated(gl.Event):
-    def __init__(self, ref: str, verdict: str, digest_verified: bool, full_coverage_verified: bool, /):
+    def __init__(self, ref: str, verdict: str, flags: str, /):
         super().__init__()
         self.ref = ref
         self.verdict = verdict
-        self.digest_verified = digest_verified
-        self.full_coverage_verified = full_coverage_verified
+        self.flags = flags
 
 
 class QuestionResolved(gl.Event):
-    def __init__(self, ref: str, question_id: str, status: str, final_verdict: str, /):
+    def __init__(self, ref: str, question_id: str, final_verdict: str, /):
         super().__init__()
         self.ref = ref
         self.question_id = question_id
-        self.status = status
         self.final_verdict = final_verdict
 
 
@@ -97,8 +94,12 @@ class ExamRevoked(gl.Event):
         self.revoker = revoker
 
 
+def _collapse_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _normalize_ws(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().casefold()
+    return _collapse_ws(text).casefold()
 
 
 def _validate_ref(ref: str, label: str) -> str:
@@ -207,7 +208,7 @@ def _canonicalize_evaluation(
             "error_tag": error_tag,
         }
 
-    norm_syllabus = _normalize_ws(syllabus_text)
+    ws_syllabus = _collapse_ws(syllabus_text)
     by_qid: dict[str, dict] = {}
     for entry in raw_mappings or []:
         if not isinstance(entry, dict):
@@ -225,15 +226,17 @@ def _canonicalize_evaluation(
                 "status": "OUT_OF_SCOPE",
                 "unit_id": "",
                 "quote": "",
+                "quote_verified": False,
             }
         elif status == "IN_SCOPE" or (unit_id in valid_unit_ids and status != "AMBIGUOUS"):
-            norm_quote = _normalize_ws(quote)
-            if unit_id in valid_unit_ids and len(norm_quote) >= 6 and norm_quote in norm_syllabus:
+            ws_quote = _collapse_ws(quote)
+            if unit_id in valid_unit_ids and len(ws_quote) >= 6 and ws_quote in ws_syllabus:
                 by_qid[qid] = {
                     "question_id": qid,
                     "status": "IN_SCOPE",
                     "unit_id": unit_id,
                     "quote": quote,
+                    "quote_verified": True,
                 }
             else:
                 by_qid[qid] = {
@@ -241,6 +244,7 @@ def _canonicalize_evaluation(
                     "status": "AMBIGUOUS",
                     "unit_id": "",
                     "quote": "",
+                    "quote_verified": False,
                 }
         else:
             by_qid[qid] = {
@@ -248,6 +252,7 @@ def _canonicalize_evaluation(
                 "status": "AMBIGUOUS",
                 "unit_id": "",
                 "quote": "",
+                "quote_verified": False,
             }
 
     ordered_mappings: list[dict] = []
@@ -418,7 +423,7 @@ class SyllabusScope(gl.Contract):
                 error_tag="",
             )
 
-        ExamSubmitted(clean_ref, clean_syl, new_rev, commitment).emit()
+        ExamSubmitted(clean_ref, clean_syl, commitment).emit()
         return commitment
 
     @gl.public.write
@@ -556,12 +561,16 @@ Return ONLY valid JSON:
         exam.mappings_json = json.dumps(final_eval.get("mappings", []), separators=(",", ":"))
         exam.error_tag = str(final_eval.get("error_tag", ""))
 
-        ExamEvaluated(clean_ref, exam.verdict, exam.digest_verified, exam.full_coverage_verified).emit()
+        ExamEvaluated(
+            clean_ref,
+            exam.verdict,
+            f"digest={exam.digest_verified},cov={exam.full_coverage_verified}",
+        ).emit()
         return exam.verdict
 
     @gl.public.write
     def resolve_ambiguous(
-        self, ref: str, question_id: str, unit_id_or_out_of_scope: str
+        self, ref: str, question_id: str, unit_id_or_out_of_scope: str, quote: str = ""
     ) -> str:
         clean_ref = _validate_ref(ref, "ref")
         if clean_ref not in self.exams:
@@ -581,6 +590,35 @@ Return ONLY valid JSON:
         if target != "OUT_OF_SCOPE" and target not in valid_uids:
             raise gl.vm.UserError("INPUT: target must be OUT_OF_SCOPE or a valid extracted unit_id")
 
+        clean_quote = str(quote or "").strip()[:MAX_QUOTE_CHARS]
+        if target != "OUT_OF_SCOPE":
+            ws_quote = _collapse_ws(clean_quote)
+            if len(ws_quote) < 6:
+                raise gl.vm.UserError("INPUT: IN_SCOPE resolution requires a literal syllabus quote (>= 6 chars)")
+            syl = self.syllabuses[exam.syllabus_ref]
+            syl_url = syl.syllabus_url
+            syl_digest = syl.syllabus_digest
+
+            def _verify_quote() -> str:
+                resp = gl.nondet.web.get(syl_url)
+                if getattr(resp, "status", 200) != 200:
+                    return "ERR_SOURCE"
+                raw_bytes = resp.body if isinstance(resp.body, (bytes, bytearray)) else str(resp.body).encode("utf-8")
+                if hashlib.sha256(raw_bytes).hexdigest() != syl_digest:
+                    return "ERR_DIGEST"
+                syl_text = raw_bytes.decode("utf-8", errors="replace")
+                if len(syl_text) > MAX_ANALYSIS_CHARS:
+                    return "ERR_LIMIT"
+                if ws_quote not in _collapse_ws(syl_text):
+                    return "ERR_QUOTE"
+                return "OK"
+
+            check = gl.eq_principle.strict_eq(_verify_quote)
+            if check != "OK":
+                raise gl.vm.UserError(
+                    f"INPUT: quote must be a literal case-sensitive substring of digest-verified syllabus ({check})"
+                )
+
         mappings = json.loads(exam.mappings_json or "[]")
         found = False
         for m in mappings:
@@ -591,10 +629,12 @@ Return ONLY valid JSON:
                     m["status"] = "OUT_OF_SCOPE"
                     m["unit_id"] = ""
                     m["quote"] = ""
+                    m["quote_verified"] = False
                 else:
                     m["status"] = "IN_SCOPE"
                     m["unit_id"] = target
-                    m["quote"] = "[HUMAN_RESOLVED]"
+                    m["quote"] = clean_quote
+                    m["quote_verified"] = True
                 found = True
                 break
         if not found:
@@ -606,7 +646,7 @@ Return ONLY valid JSON:
         if new_verdict in ("IN_SCOPE", "HAS_OUT_OF_SCOPE"):
             exam.human_resolved = True
 
-        QuestionResolved(clean_ref, qid, target, new_verdict).emit()
+        QuestionResolved(clean_ref, qid, new_verdict).emit()
         return new_verdict
 
     @gl.public.write
@@ -626,12 +666,22 @@ Return ONLY valid JSON:
         if clean_ref not in self.exams:
             return False
         exam = self.exams[clean_ref]
-        return (
-            not exam.revoked
-            and exam.verdict == "IN_SCOPE"
-            and exam.digest_verified
-            and exam.full_coverage_verified
-            and exam.commitment == expected_commitment.strip().lower()
+        if (
+            exam.revoked
+            or exam.verdict != "IN_SCOPE"
+            or not exam.digest_verified
+            or not exam.full_coverage_verified
+            or exam.commitment != expected_commitment.strip().lower()
+        ):
+            return False
+        mappings = json.loads(exam.mappings_json or "[]")
+        if not mappings:
+            return False
+        return all(
+            m.get("status") == "IN_SCOPE"
+            and m.get("quote_verified") is True
+            and len(_collapse_ws(str(m.get("quote", "")))) >= 6
+            for m in mappings
         )
 
     @gl.public.view

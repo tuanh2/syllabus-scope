@@ -77,3 +77,49 @@ def test_unauthorized_role_and_revocation():
     gl_mock.message.sender_address = owner_addr
     c.revoke_exam("exam-rev")
     assert c.is_exam_in_scope("exam-rev", commit) is False
+
+
+def test_steward_regression_case_sensitive_literal_quote_co_vs_co():
+    chem_syl = (
+        "# CHEM201: Inorganic Toxicology\n\n"
+        "## Unit 1: Gas Toxicology\n"
+        "Covers CO toxicity mechanisms, hemoglobin binding, pH buffering, and NaCl equilibrium.\n"
+    )
+    c = SyllabusScope()
+    c.register_syllabus("chem201", "CHEM201", VALID_URL, sha256_hex(chem_syl))
+    commit = c.submit_exam(
+        "chem-midterm",
+        "chem201",
+        "CHEM Midterm",
+        json.dumps(["Explain CO toxicity and pH/NaCl effects."]),
+    )
+    gl_mock.nondet.web.routes = {
+        VALID_URL: MockWebResponse(status=200, body=chem_syl.encode("utf-8")),
+    }
+
+    # Steward case: syllabus has "CO toxicity", model returns "Co toxicity" -> MUST be AMBIGUOUS + gate False
+    gl_mock.nondet.mock_response = json.dumps({
+        "mappings": [{"question_id": "Q1", "status": "IN_SCOPE", "unit_id": "U2", "quote": "Co toxicity"}]
+    })
+    assert c.evaluate("chem-midterm") == "AMBIGUOUS"
+    assert c.is_exam_in_scope("chem-midterm", commit) is False
+
+    # Similar case-sensitive checks: "PH buffering" vs "pH buffering", "NACL equilibrium" vs "NaCl equilibrium"
+    for wrong_case in ("PH buffering", "NACL equilibrium"):
+        gl_mock.nondet.mock_response = json.dumps({
+            "mappings": [{"question_id": "Q1", "status": "IN_SCOPE", "unit_id": "U2", "quote": wrong_case}]
+        })
+        assert c.evaluate("chem-midterm") == "AMBIGUOUS"
+        assert c.is_exam_in_scope("chem-midterm", commit) is False
+
+    # Manual resolve with wrong-case quote must also fail
+    with pytest.raises(Exception, match="INPUT:"):
+        c.resolve_ambiguous("chem-midterm", "Q1", "U2", "Co toxicity")
+    assert c.is_exam_in_scope("chem-midterm", commit) is False
+
+    # Exact case + collapsed whitespace -> IN_SCOPE + gate True
+    gl_mock.nondet.mock_response = json.dumps({
+        "mappings": [{"question_id": "Q1", "status": "IN_SCOPE", "unit_id": "U2", "quote": "CO   toxicity\nmechanisms"}]
+    })
+    assert c.evaluate("chem-midterm") == "IN_SCOPE"
+    assert c.is_exam_in_scope("chem-midterm", commit) is True
